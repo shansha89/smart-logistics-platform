@@ -5,13 +5,18 @@ import com.karthick.logistics.shipment.dto.BookShipmentResponse;
 import com.karthick.logistics.shipment.dto.ShipmentDetailsResponse;
 import com.karthick.logistics.shipment.entity.Shipment;
 import com.karthick.logistics.shipment.entity.ShipmentStatus;
+import com.karthick.logistics.shipment.exception.InvalidShipmentStatusException;
+import com.karthick.logistics.shipment.exception.ShipmentNotFoundException;
 import com.karthick.logistics.shipment.repository.ShipmentRepository;
+import com.karthick.logistics.shipment.repository.ShipmentStatusHistoryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.InvalidPropertiesFormatException;
 import java.util.UUID;
 
 @Service
@@ -19,7 +24,10 @@ import java.util.UUID;
 public class ShipmentService {
 
     private final ShipmentRepository shipmentRepository;
+    private final ShipmentStatusHistoryRepository shipmentStatusHistoryRepository;
+    private final ShipmentStatusHistoryService shipmentStatusHistoryService;
 
+    @Transactional
     public Shipment bookShipment(BookShipmentRequest request,Long customerId){
         Shipment shipment = new Shipment();
 
@@ -44,14 +52,22 @@ public class ShipmentService {
         shipment.setParcelDescription(request.parcelDescription());
         shipment.setWeightKg(request.weightKg());
 
-        return shipmentRepository.save(shipment);
+        Shipment savedShipment = shipmentRepository.save(shipment);
+
+        shipmentStatusHistoryService.saveStatusHistory(
+                savedShipment,
+                ShipmentStatus.BOOKED,
+                customerId
+        );
+
+        return savedShipment;
     }
 
     public ShipmentDetailsResponse getShipmentDetails(String trackingNumber){
 
         Shipment shipment = shipmentRepository.findByTrackingNumber(trackingNumber)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Shipment not found"
+                .orElseThrow(() -> new ShipmentNotFoundException(
+                         "Shipment not found"
                 ));
 
         return new ShipmentDetailsResponse(
@@ -75,4 +91,59 @@ public class ShipmentService {
                 shipment.getCreatedAt()
         );
     }
+
+ public boolean isValidStatusTransition(ShipmentStatus currentStatus,
+                                        ShipmentStatus newStatus){
+
+        switch (currentStatus){
+
+            case BOOKED:
+                return newStatus == ShipmentStatus.ASSIGNED;
+
+            case ASSIGNED:
+                return  newStatus == ShipmentStatus.PICKED_UP;
+
+            case PICKED_UP:
+                return  newStatus == ShipmentStatus.IN_TRANSIT;
+
+            case IN_TRANSIT:
+                return  newStatus == ShipmentStatus.OUT_FOR_DELIVERY;
+
+            case OUT_FOR_DELIVERY:
+                return  newStatus  == ShipmentStatus.DELIVERED;
+
+            case DELIVERED:
+                return false;
+
+            default:
+                return false;
+        }
+ }
+
+ @Transactional
+ public void updateShipmentStatus(
+         Long shipmentId,
+         ShipmentStatus newStatus,
+         Long changedBy
+ ){
+        Shipment shipment = shipmentRepository.findById(shipmentId)
+                .orElseThrow(() -> new ShipmentNotFoundException(
+                        "Shipment not found"
+                ));
+
+        if(!isValidStatusTransition(shipment.getStatus(), newStatus)){
+            throw new InvalidShipmentStatusException(
+                    "Invalid shipment status transition"
+            );
+        }
+
+        shipment.setStatus(newStatus);
+        shipmentRepository.save(shipment);
+
+        shipmentStatusHistoryService.saveStatusHistory(
+                shipment,
+                newStatus,
+                changedBy);
+
+ }
 }
