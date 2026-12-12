@@ -146,4 +146,36 @@ public class ShipmentService {
                 changedBy);
 
  }
+
+ @Transactional
+ public void assignShipmentToAgent(
+         Long shimentId,
+         Long agentId,
+         Long assignedBy
+ ){
+
+        Shipment shipment = shipmentRepository.findById(shimentId)
+                .orElseThrow(() -> new ShipmentNotFoundException(
+                      "Shipment not Found"
+                ));
+
+        if(!isValidStatusTransition(
+                shipment.getStatus(),
+                ShipmentStatus.ASSIGNED
+        )){
+            throw new InvalidShipmentStatusException(
+                    "Shipment cannot assigned in its current status"
+            );
+        }
+
+        shipment.setAssignedAgentId(agentId);
+        shipment.setStatus(ShipmentStatus.ASSIGNED);
+
+        shipmentStatusHistoryService.saveStatusHistory(
+                shipment,
+                ShipmentStatus.ASSIGNED,
+                assignedBy
+        );
+ }
+
 }

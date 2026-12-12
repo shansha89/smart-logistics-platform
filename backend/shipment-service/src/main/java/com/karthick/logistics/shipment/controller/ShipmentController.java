@@ -69,4 +69,18 @@ public class ShipmentController {
 
         return ResponseEntity.ok(response);
     }
+
+    @PutMapping("/{shipmentId}/assign")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void assignShipmentToAgent(
+            @PathVariable Long shipmentId,
+            @Valid @RequestBody AssignShipmentRequest request
+    ){
+
+        shipmentService.assignShipmentToAgent(
+                shipmentId,
+                request.agentId(),
+                1L
+        );
+    }
 }
