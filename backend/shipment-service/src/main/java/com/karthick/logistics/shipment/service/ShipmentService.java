@@ -2,6 +2,7 @@ package com.karthick.logistics.shipment.service;
 
 import com.karthick.logistics.shipment.dto.BookShipmentRequest;
 import com.karthick.logistics.shipment.dto.BookShipmentResponse;
+import com.karthick.logistics.shipment.dto.CustomerShipmentResponse;
 import com.karthick.logistics.shipment.dto.ShipmentDetailsResponse;
 import com.karthick.logistics.shipment.entity.Shipment;
 import com.karthick.logistics.shipment.entity.ShipmentStatus;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.InvalidPropertiesFormatException;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -176,6 +178,23 @@ public class ShipmentService {
                 ShipmentStatus.ASSIGNED,
                 assignedBy
         );
+ }
+
+ public List<CustomerShipmentResponse> getCustomerShipments(Long customerId){
+
+        List<Shipment> shipments = shipmentRepository
+                .findByCustomerIdOrderByCreatedAtDesc(customerId);
+
+        return  shipments.stream()
+                .map(shipment -> new CustomerShipmentResponse(
+                        shipment.getTrackingNumber(),
+                        shipment.getRecipientName(),
+                        shipment.getDeliveryCity(),
+                        shipment.getParcelDescription(),
+                        shipment.getWeightKg(),
+                        shipment.getStatus(),
+                        shipment.getCreatedAt()
+                )).toList();
  }
 
 }
